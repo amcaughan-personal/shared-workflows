@@ -1,22 +1,25 @@
-# Weekly update PRs, only for versions published at least 7 days ago (a new release has
+# One update PR a week, only for versions published at least 7 days ago (a new release has
 # time to be pulled or flagged before it lands here). Security fixes skip the wait.
 version: 2
-updates:
-  - package-ecosystem: github-actions
-    directory: /
+multi-ecosystem-groups:
+  # One PR a week with every update in this repo, whatever the ecosystem.
+  dependencies:
     schedule:
       interval: weekly
+      day: monday
+updates:
+  - package-ecosystem: github-actions
+    multi-ecosystem-group: dependencies
+    patterns: ["*"]
+    directory: /
     cooldown:
       default-days: 7
-    groups:
-      actions:
-        patterns: ["*"]
     ignore:
       # Shared workflows are pinned to a main commit and bumped on purpose.
       - dependency-name: "amcaughan-personal/*"
   - package-ecosystem: docker
+    multi-ecosystem-group: dependencies
+    patterns: ["*"]
     directory: /.github/images/checkov
-    schedule:
-      interval: weekly
     cooldown:
       default-days: 7
