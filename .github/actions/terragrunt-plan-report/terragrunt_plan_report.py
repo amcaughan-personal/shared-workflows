@@ -115,16 +115,21 @@ def render_markdown(summary: dict) -> str:
             "Apply those locally.",
         ]
 
-    # Every stack is a collapsible block, so they all line up whatever their status.
+    # A stack with nothing to report is only counted; every other stack is a collapsible block,
+    # so they all line up whatever their status.
+    unchanged = [s for s in summary["stacks"] if s["status"] in ("ok", "blocked") and not s["resources"]]
+    if unchanged and len(unchanged) == len(summary["stacks"]):
+        lines += ["", f"No changes in any of the {len(unchanged)} stack(s)."]
+
     for stack in summary["stacks"]:
+        if stack in unchanged:
+            continue
         path = f"<code>{stack['stack_path']}</code>"
         counts = stack["counts"]
         if stack["status"] == "failed":
             heading, body = f"❌ {path}: failed", ["Error summaries are in the job log."]
         elif stack["status"] == "skipped":
             heading, body = f"⏭️ {path}: not run", ["An earlier stack stopped the run."]
-        elif not stack["resources"]:
-            heading, body = f"{path}: no changes", ["No changes."]
         else:
             badges = " ".join(f"{ACTION_EMOJI[a]} {counts[a]}" for a in ACTION_ORDER if counts[a])
             mark = "⛔ " if stack["status"] == "blocked" else ""
@@ -133,6 +138,9 @@ def render_markdown(summary: dict) -> str:
                 f"- {ACTION_EMOJI[r['action']]} `{r['address']}` (`{r['type']}`)" for r in stack["resources"]
             ]
         lines += ["", f"<details><summary>{heading}</summary>", "", *body, "", "</details>"]
+
+    if unchanged and len(unchanged) < len(summary["stacks"]):
+        lines += ["", f"{len(unchanged)} other stack(s) have no changes."]
 
     return "\n".join(lines).strip() + "\n"
 

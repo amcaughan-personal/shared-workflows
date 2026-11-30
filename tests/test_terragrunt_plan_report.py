@@ -123,7 +123,7 @@ class TerragruntPlanReportTests(unittest.TestCase):
         self.assertIn("⛔ <code>live/prod/raw-zone</code>", markdown)
         self.assertIn("<summary>⏭️ <code>live/prod/ingest</code>: not run</summary>", markdown)
 
-    def test_every_stack_is_a_details_block(self):
+    def test_unchanged_stacks_are_counted_not_listed(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             temp = Path(temp_dir)
             changed = write_plan(temp / "a.json", [("aws_s3_bucket.raw", "aws_s3_bucket", ["update"])])
@@ -133,13 +133,31 @@ class TerragruntPlanReportTests(unittest.TestCase):
                 [
                     terragrunt_plan_report.StackPlan("live/dev/ingest", "ok", changed),
                     terragrunt_plan_report.StackPlan("live/dev/raw-zone", "ok", unchanged),
+                    terragrunt_plan_report.StackPlan("live/dev/other", "ok", unchanged),
                 ],
             )
         markdown = terragrunt_plan_report.render_markdown(summary)
 
-        self.assertEqual(markdown.count("<details>"), 2)
-        self.assertIn("<summary><code>live/dev/raw-zone</code>: no changes</summary>", markdown)
+        self.assertEqual(markdown.count("<details>"), 1)
+        self.assertIn("<summary><code>live/dev/ingest</code>", markdown)
+        self.assertNotIn("live/dev/raw-zone", markdown)
+        self.assertTrue(markdown.rstrip().endswith("2 other stack(s) have no changes."))
         self.assertNotIn("\n- `live/", markdown)
+
+    def test_nothing_to_change_is_one_line(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            unchanged = write_plan(Path(temp_dir) / "b.json", [("aws_s3_bucket.x", "aws_s3_bucket", ["no-op"])])
+            summary = terragrunt_plan_report.build_summary(
+                "Drift check",
+                [
+                    terragrunt_plan_report.StackPlan("live/a", "ok", unchanged),
+                    terragrunt_plan_report.StackPlan("live/b", "ok", unchanged),
+                ],
+            )
+        markdown = terragrunt_plan_report.render_markdown(summary)
+
+        self.assertNotIn("<details>", markdown)
+        self.assertIn("No changes in any of the 2 stack(s).", markdown)
 
     def test_load_plan_index_reads_status_and_optional_path(self):
         with tempfile.TemporaryDirectory() as temp_dir:
