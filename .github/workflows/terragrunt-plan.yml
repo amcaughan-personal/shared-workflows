@@ -28,13 +28,13 @@ on:
         type: boolean
         required: false
         default: false
-      public_ecr_login:
+      before_plan:
         description: >-
-          Sign in to public ECR (public.ecr.aws) with Helm before planning, for stacks whose Helm
-          charts come from there (anonymous pulls from GitHub's runners get throttled). Helm comes
-          from the repo's .tool-versions; the AWS role needs sts:GetServiceBearerToken for ecr-public.
-        type: boolean
-        default: false
+          A script in the repo to run after signing in to AWS and before planning (e.g. to sign in
+          to a registry the stacks' charts come from), with the tools in the repo's .tool-versions
+          installed. Empty: nothing runs.
+        type: string
+        default: ""
       terraform_version:
         description: "Terraform version (default: from the repo's .tool-versions)"
         type: string
@@ -89,16 +89,15 @@ jobs:
           role-session-name: gha-terragrunt-plan-${{ github.run_id }}-${{ github.run_attempt }}
           mask-aws-account-id: true
 
-      - name: Install Helm (version from .tool-versions)
-        if: inputs.public_ecr_login
+      - name: Install the repo's tools (versions from .tool-versions)
+        if: inputs.before_plan != ''
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
-        with:
-          install_args: helm
 
-      # Terraform's Helm provider uses Helm's registry sign-in.
-      - name: Sign in to public ECR
-        if: inputs.public_ecr_login
-        run: aws ecr-public get-login-password --region us-east-1 | helm registry login --username AWS --password-stdin public.ecr.aws
+      - name: Before planning (${{ inputs.before_plan }})
+        if: inputs.before_plan != ''
+        env:
+          BEFORE_PLAN: ${{ inputs.before_plan }}
+        run: bash "$BEFORE_PLAN"
 
       # Full output goes to a file on the runner, never to the log. A failed stack logs only
       # Terraform's one-line "Error:" summaries, with any 12-digit number redacted.
