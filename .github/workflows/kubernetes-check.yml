@@ -1,8 +1,9 @@
 name: kubernetes-check
 
-# Validates a repo's Kubernetes manifests with kubeconform: every plain manifest, and every
-# kustomization rendered with kubectl kustomize, against Kubernetes' schemas and, for custom
-# resources, the community CRDs-catalog. kubectl and kubeconform come from the repo's
+# Validates a repo's Kubernetes manifests with kubeconform: every plain manifest, every
+# kustomization rendered with kubectl kustomize, and every Helm chart rendered with helm
+# template (once per values file in its ci/ folder), against Kubernetes' schemas and, for custom
+# resources, the community CRDs-catalog. kubectl, kubeconform and helm come from the repo's
 # .tool-versions.
 
 on:
@@ -41,10 +42,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: .shared-workflows
 
-      - name: Install kubectl and kubeconform (versions from .tool-versions)
+      - name: Install kubectl, kubeconform and helm (versions from .tool-versions)
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: kubectl kubeconform
+          install_args: kubectl kubeconform helm
 
       - name: Validate manifests
         env:
