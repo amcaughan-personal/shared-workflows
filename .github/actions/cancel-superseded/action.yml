@@ -1,0 +1,26 @@
+name: Cancel superseded runs
+description: >-
+  Force-cancels older runs of the calling workflow on the same branch that haven't started
+  work yet (waiting for an environment's approval, or queued), so a newer commit's run isn't
+  stuck behind a stale one. A run that's in progress is never touched. Needs `actions: write`.
+
+runs:
+  using: composite
+  steps:
+    - name: Cancel older runs that are waiting or queued
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        RUN_ID: ${{ github.run_id }}
+        BRANCH: ${{ github.ref_name }}
+      run: |
+        set -euo pipefail
+        workflow_id="$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .workflow_id)"
+        # A run waiting for approval ignores a plain cancel, so these are force-cancelled.
+        gh api "repos/$REPO/actions/workflows/$workflow_id/runs?branch=$BRANCH&per_page=50" \
+          --jq ".workflow_runs[] | select(.id < $RUN_ID and (.status == \"waiting\" or .status == \"queued\" or .status == \"pending\")) | .id" |
+        while read -r id; do
+          gh api -X POST "repos/$REPO/actions/runs/$id/force-cancel" > /dev/null
+          echo "Cancelled run $id, superseded by this one."
+        done
