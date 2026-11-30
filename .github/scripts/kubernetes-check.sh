@@ -29,7 +29,13 @@ while IFS= read -r chart; do
   while IFS= read -r repo; do
     helm repo add "$(printf '%s' "$repo" | md5sum | cut -c1-12)" "$repo" --force-update > /dev/null
   done < <(sed -n 's/^ *repository: *"\{0,1\}\(https\{0,1\}:[^"]*\)"\{0,1\} *$/\1/p' "$chart/Chart.yaml")
-  helm dependency build "$chart" > /dev/null
+  # Chart downloads (often GitHub release files) fail now and then: three tries.
+  for attempt in 1 2 3; do
+    helm dependency build "$chart" > /dev/null && break
+    if (( attempt == 3 )); then exit 1; fi
+    echo "dependency download for $chart failed; retrying in $((attempt * 10))s"
+    sleep $((attempt * 10))
+  done
   mapfile -t values < <(find "$chart/ci" -name '*.yaml' 2>/dev/null | sort)
   if (( ${#values[@]} == 0 )); then values=(""); fi
   for v in "${values[@]}"; do
