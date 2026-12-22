@@ -1,0 +1,80 @@
+name: push-image
+
+# Makes sure the commit it runs on has an image in ECR, tagged with the commit: built when the
+# paths that go into it changed since the previous commit, otherwise the previous commit's image
+# tagged again, which takes seconds. Images are multi-architecture (x86 and ARM). The registry
+# is <repo>-<image>, and the image is built from the repo root with <image>/Dockerfile.
+#
+# The job runs in a GitHub environment, whose secrets the caller passes on by the same names.
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: "Folder with the Dockerfile, and the image's name"
+        type: string
+        required: true
+      paths:
+        description: "What goes into the image and how it's built, space-separated (its COPY sources, .dockerignore, the calling workflow)"
+        type: string
+        required: true
+      environment:
+        description: "GitHub environment the job runs in; the push role should trust only it (and it should allow only the default branch)"
+        type: string
+        default: images
+      aws_region:
+        description: "AWS region of the registry"
+        type: string
+        required: true
+    secrets:
+      IMAGES_ROLE_ARN:
+        description: "Role to assume via GitHub OIDC, allowed to push to the repo's registries"
+        required: true
+      REGISTRY:
+        description: "The ECR registry's hostname (a secret, so its account ID is masked)"
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to compare with the previous commit
+
+      # The script lives in this repo, at the commit this workflow runs from.
+      - name: Checkout shared-workflows
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .shared-workflows
+
+      # Builds the ARM image on this x86 runner, emulated.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.IMAGES_ROLE_ARN }}
+          aws-region: ${{ inputs.aws_region }}
+          role-session-name: gha-push-image-${{ github.run_id }}-${{ github.run_attempt }}
+          mask-aws-account-id: true
+
+      - name: Build, or tag again
+        env:
+          IMAGE: ${{ inputs.image }}
+          IMAGE_PATHS: ${{ inputs.paths }}
+          REGISTRY: ${{ secrets.REGISTRY }}
+          BEFORE: ${{ github.event.before }}
+        run: bash .shared-workflows/.github/scripts/push-image.sh
