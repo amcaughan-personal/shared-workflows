@@ -1,10 +1,11 @@
 name: python-checks
 
-# Lint, format-check and test a uv-managed Python project.
+# Lint, format-check and test a uv-managed Python project, with the uv version from the calling
+# repo's .tool-versions.
 #
 #   jobs:
 #     python:
-#       uses: amcaughan-personal/shared-workflows/.github/workflows/python-checks.yml@<commit sha on main>
+#       uses: amcaughan-personal/shared-workflows/.github/workflows/python-checks.yml@<commit sha of a version tag> # v1.2.3
 
 on:
   workflow_call:
@@ -44,6 +45,7 @@ jobs:
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: ${{ inputs.python_version }}
+          version-file: .tool-versions
           enable-cache: true
 
       - name: Install dependencies (from uv.lock)
