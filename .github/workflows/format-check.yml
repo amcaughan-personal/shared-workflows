@@ -24,7 +24,7 @@ on:
         required: false
         default: ""
       run_bash_syntax_check:
-        description: "Run bash -n against tracked .sh files"
+        description: "Run bash -n and ShellCheck against tracked .sh files"
         type: boolean
         required: false
         default: true
@@ -83,3 +83,12 @@ jobs:
             [[ -n "$shell_file" ]] || continue
             bash -n "$shell_file"
           done < <(printf '%s\n' "${shell_files[@]}" | sort -u)
+
+      # Already on GitHub's runners. Warnings and errors fail; style suggestions don't.
+      - name: ShellCheck
+        if: ${{ inputs.run_bash_syntax_check }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shellcheck --version
+          git ls-files -z '*.sh' | xargs -0r shellcheck --external-sources --severity=warning
