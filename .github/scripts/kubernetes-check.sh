@@ -4,7 +4,9 @@
 # template. A chart is rendered once with each values file in its ci/ folder (Helm's convention
 # for test values, e.g. for required values), or once with its defaults if it has none. Chart
 # files (Chart.yaml, values.yaml, templates/, ci/) and kustomization.yaml files themselves
-# aren't manifests.
+# aren't manifests, and nor is a YAML file with neither a top-level apiVersion nor a kind (e.g. a
+# settings file); those are listed as skipped. A file with only one of the two is still checked,
+# and fails.
 #   kubernetes-check.sh <dir> <CRDs-catalog commit> [kubernetes version]
 #
 # Custom resources (e.g. Argo CD Applications, Karpenter NodePools) are checked against the
@@ -14,8 +16,15 @@ set -euo pipefail
 dir="$1"; catalog_commit="$2"; k8s_version="${3:-master}"
 rendered="$(mktemp -d)"
 
-mapfile -t manifests < <(find "$dir" -name '*.yaml' -not -path '*/templates/*' -not -path '*/ci/*' \
-  -not -path '*/charts/*' -not -name 'Chart.yaml' -not -name 'values.yaml' \
+manifests=()
+while IFS= read -r f; do
+  if grep -qE '^(apiVersion|kind):' "$f"; then
+    manifests+=("$f")
+  else
+    echo "skipped $f: not a Kubernetes manifest"
+  fi
+done < <(find "$dir" \( -name '*.yaml' -o -name '*.yml' \) -not -path '*/templates/*' \
+  -not -path '*/ci/*' -not -path '*/charts/*' -not -name 'Chart.yaml' -not -name 'values.yaml' \
   -not -name 'kustomization.yaml' | sort)
 while IFS= read -r k; do
   out="$rendered/$(printf '%s' "$k" | tr '/' '_').yaml"
