@@ -52,27 +52,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download actionlint
+      # Both files come from actionlint's repo, at the version's tag. Its host returns an error now
+      # and then: fail on one rather than use the error page, after a few tries.
+      - name: Download actionlint and its SARIF template
         id: dl
         shell: bash
+        env:
+          VERSION: ${{ inputs.actionlint_version }}
         run: |
           set -euo pipefail
-          # actionlint's recommended download script
-          if [[ "${{ inputs.actionlint_version }}" == "latest" ]]; then
-            bash <(curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
-          else
-            bash <(curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) \
-            "${{ inputs.actionlint_version }}"
-          fi
+          ref="v$VERSION"
+          if [[ "$VERSION" == "latest" ]]; then ref=main; fi
+          fetch() { curl -sSL --fail --retry 5 --retry-all-errors -o "$2" "https://raw.githubusercontent.com/rhysd/actionlint/$ref/$1"; }
+          fetch scripts/download-actionlint.bash download-actionlint.bash
+          fetch testdata/format/sarif_template.txt sarif_template.txt
+          bash download-actionlint.bash "$VERSION"
           echo "exe=$(pwd)/actionlint" >> "$GITHUB_OUTPUT"
-
-      - name: Fetch SARIF template
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl -sSL \
-            -o sarif_template.txt \
-            https://raw.githubusercontent.com/rhysd/actionlint/main/testdata/format/sarif_template.txt
 
       - name: Run actionlint (SARIF)
         id: run
